@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reports — RWM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="reports">
+
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <div>
+    <header class="topbar" id="topbar" data-title="Reports" data-subtitle="Build a customized management report"></header>
+
+    <main class="main">
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card__body">
+          <div class="filter-bar" style="margin-bottom:0">
+            <div class="field">
+              <label for="rFrom">Submitted from</label>
+              <input type="date" id="rFrom" value="2026-04-01">
+            </div>
+            <div class="field">
+              <label for="rTo">Submitted to</label>
+              <input type="date" id="rTo" value="2026-06-21">
+            </div>
+            <div class="field">
+              <label for="rDept">Department</label>
+              <select id="rDept"><option value="">All departments</option></select>
+            </div>
+            <div class="field">
+              <label for="rStatus">Status</label>
+              <select id="rStatus">
+                <option value="">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="returned">Returned</option>
+                <option value="resubmitted">Resubmitted</option>
+                <option value="approved">Approved</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" id="generateBtn">Generate report</button>
+          </div>
+        </div>
+      </div>
+
+      <section id="resultsSection" style="display:none">
+        <div class="kpi-grid" id="reportKpis"></div>
+
+        <div class="card">
+          <div class="card__header">
+            <h3>Results</h3>
+            <div style="display:flex; gap:8px">
+              <button class="btn btn-ghost btn-sm" id="exportCsv">Export CSV</button>
+              <button class="btn btn-ghost btn-sm" id="exportPdf" title="Wire up to /api/reports/export/pdf once backend is live">Export PDF</button>
+            </div>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Proposal No.</th><th>Title</th><th>Dept.</th><th>Platform</th>
+                <th>Submitted</th><th>Current level</th><th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="reportBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div id="placeholder" class="card">
+        <div class="card__body empty-state">
+          <div class="glyph">&#128202;</div>
+          Set your filters above and generate a report to see results here.
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script src="assets/mock-data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+let lastRows = [];
+
+function populateDeptFilter() {
+  const sel = document.getElementById("rDept");
+  MOCK_DEPARTMENTS.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d.code; opt.textContent = d.name;
+    sel.appendChild(opt);
+  });
+}
+
+async function generateReport() {
+  const filters = {
+    from: document.getElementById("rFrom").value,
+    to: document.getElementById("rTo").value,
+    dept_code: document.getElementById("rDept").value,
+    status: document.getElementById("rStatus").value
+  };
+  lastRows = await api.getReport(filters);
+
+  document.getElementById("placeholder").style.display = "none";
+  document.getElementById("resultsSection").style.display = "block";
+
+  renderReportKpis(lastRows);
+  renderReportTable(lastRows);
+}
+
+function renderReportKpis(rows) {
+  const returned = rows.filter(r => r.current_status === "returned").length;
+  const approved = rows.filter(r => r.current_status === "approved").length;
+  document.getElementById("reportKpis").innerHTML = `
+    <div class="kpi-card">
+      <div class="label">Matching proposals</div>
+      <div class="value">${rows.length}</div>
+    </div>
+    <div class="kpi-card red">
+      <div class="label">Returned</div>
+      <div class="value">${returned}</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="label">Approved</div>
+      <div class="value">${approved}</div>
+    </div>
+    <div class="kpi-card gold">
+      <div class="label">Still in process</div>
+      <div class="value">${rows.length - returned - approved}</div>
+    </div>`;
+}
+
+function renderReportTable(rows) {
+  const body = document.getElementById("reportBody");
+  if (!rows.length) {
+    body.innerHTML = `<tr><td colspan="7" class="empty-state">No proposals match these filters.</td></tr>`;
+    return;
+  }
+  body.innerHTML = rows.map(p => `
+    <tr>
+      <td class="num">${p.proposal_no}</td>
+      <td>${p.title}</td>
+      <td>${deptName(p.dept_code)}</td>
+      <td>${p.source_platform}</td>
+      <td>${fmtDate(p.submitted_date)}</td>
+      <td>${p.current_level}</td>
+      <td>${statusBadge(p.current_status)}</td>
+    </tr>`).join("");
+}
+
+function exportCsv() {
+  if (!lastRows.length) return;
+  const headers = ["Proposal No.", "Title", "Department", "Platform", "Submitted", "Current Level", "Status"];
+  const lines = lastRows.map(p => [
+    p.proposal_no, p.title, deptName(p.dept_code), p.source_platform,
+    p.submitted_date, p.current_level, p.current_status
+  ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+  const csv = [headers.join(","), ...lines].join("\n");
+
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `RWM_report_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+populateDeptFilter();
+document.getElementById("generateBtn").addEventListener("click", generateReport);
+document.getElementById("exportCsv").addEventListener("click", exportCsv);
+document.getElementById("exportPdf").addEventListener("click", () =>
+  alert("PDF export will call /api/reports/export/pdf once the backend endpoint is implemented."));
+</script>
+</body>
+</html>

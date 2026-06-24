@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign in — Finance Works Monitoring System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="login">
+
+  <div class="login-shell">
+    <div>
+      <div class="login-masthead">
+        <div class="mark">RWM</div>
+        <h1>Finance Works Monitoring System</h1>
+        <p>Reform &amp; Vetting Dashboard</p>
+      </div>
+
+      <div class="login-card">
+        <div id="loginError" class="login-error"></div>
+        <form id="loginForm">
+          <div class="field">
+            <label for="employeeId">Employee ID / Email</label>
+            <input type="text" id="employeeId" placeholder="kkpoonia.iras" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input type="password" id="password" placeholder="••••••••" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary" id="loginBtn">Sign in</button>
+        </form>
+        <div class="login-hint">Demo build — enter any ID and a password of 4+ characters.<br>Try <code>kkpoonia.iras</code> / <code>demo1234</code></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/mock-data.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("loginBtn");
+      const errorBox = document.getElementById("loginError");
+      errorBox.style.display = "none";
+
+      const employeeId = document.getElementById("employeeId").value.trim();
+      const password = document.getElementById("password").value;
+
+      btn.textContent = "Signing in…";
+      btn.disabled = true;
+
+      const result = await api.login(employeeId, password);
+
+      if (!result.ok) {
+        errorBox.textContent = result.error;
+        errorBox.style.display = "block";
+        btn.textContent = "Sign in";
+        btn.disabled = false;
+        return;
+      }
+
+      auth.setSession(result.token, result.officer);
+      window.location.href = "dashboard.html";
+    });
+  </script>
+</body>
+</html>

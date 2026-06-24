@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proposals — RWM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="proposals">
+
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <div>
+    <header class="topbar" id="topbar" data-title="Proposals" data-subtitle="All Finance proposals under vetting, across platforms"></header>
+
+    <main class="main">
+
+      <div class="filter-bar">
+        <div class="field search">
+          <label for="fSearch">Search</label>
+          <input type="text" id="fSearch" placeholder="Proposal no. or title">
+        </div>
+        <div class="field">
+          <label for="fDept">Department</label>
+          <select id="fDept"><option value="">All departments</option></select>
+        </div>
+        <div class="field">
+          <label for="fStatus">Status</label>
+          <select id="fStatus">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="returned">Returned</option>
+            <option value="resubmitted">Resubmitted</option>
+            <option value="approved">Approved</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fPlatform">Platform</label>
+          <select id="fPlatform">
+            <option value="">All platforms</option>
+            <option value="e-Office">e-Office</option>
+            <option value="IRPSM">IRPSM</option>
+            <option value="UDM">UDM</option>
+            <option value="HRMS">HRMS</option>
+            <option value="Offline">Offline</option>
+          </select>
+        </div>
+        <button class="btn btn-ghost" id="clearFilters">Clear filters</button>
+      </div>
+
+      <div class="card">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th></th>
+              <th>Proposal No.</th>
+              <th>Title</th>
+              <th>Dept.</th>
+              <th>Platform</th>
+              <th>Current level</th>
+              <th>Status</th>
+              <th>Time at level</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+        <div id="emptyState" class="empty-state" style="display:none">
+          <div class="glyph">&#128269;</div>No proposals match these filters.
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script src="assets/mock-data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+let openRowId = null;
+
+function populateDeptFilter() {
+  const sel = document.getElementById("fDept");
+  MOCK_DEPARTMENTS.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d.code; opt.textContent = d.name;
+    sel.appendChild(opt);
+  });
+}
+
+function currentFilters() {
+  return {
+    search: document.getElementById("fSearch").value.trim(),
+    dept_code: document.getElementById("fDept").value,
+    status: document.getElementById("fStatus").value,
+    platform: document.getElementById("fPlatform").value
+  };
+}
+
+async function loadTable() {
+  const rows = await api.getProposals(currentFilters());
+  const body = document.getElementById("tableBody");
+  const empty = document.getElementById("emptyState");
+
+  if (!rows.length) {
+    body.innerHTML = "";
+    empty.style.display = "block";
+    return;
+  }
+  empty.style.display = "none";
+
+  body.innerHTML = rows.map(p => {
+    const lastStep = p.history[p.history.length - 1];
+    const isOpen = openRowId === p.id;
+    return `
+      <tr class="row-toggle" data-id="${p.id}">
+        <td>${isOpen ? "&#9662;" : "&#9656;"}</td>
+        <td class="num">${p.proposal_no}</td>
+        <td>${p.title}</td>
+        <td>${deptName(p.dept_code)}</td>
+        <td>${p.source_platform}</td>
+        <td>${p.current_level}</td>
+        <td>${statusBadge(p.current_status)}</td>
+        <td class="num">${durationLabel(lastStep.entered_at, lastStep.exited_at)}</td>
+      </tr>
+      <tr class="row-detail" style="display:${isOpen ? "table-row" : "none"}">
+        <td colspan="8">
+          <div class="inner">${renderLedgerTrail(p)}</div>
+        </td>
+      </tr>`;
+  }).join("");
+
+  body.querySelectorAll("tr.row-toggle").forEach(tr => {
+    tr.addEventListener("click", () => {
+      const id = Number(tr.dataset.id);
+      openRowId = openRowId === id ? null : id;
+      loadTable();
+    });
+  });
+}
+
+populateDeptFilter();
+["fSearch", "fDept", "fStatus", "fPlatform"].forEach(id =>
+  document.getElementById(id).addEventListener("input", loadTable));
+
+document.getElementById("clearFilters").addEventListener("click", () => {
+  document.getElementById("fSearch").value = "";
+  document.getElementById("fDept").value = "";
+  document.getElementById("fStatus").value = "";
+  document.getElementById("fPlatform").value = "";
+  loadTable();
+});
+
+loadTable();
+</script>
+</body>
+</html>

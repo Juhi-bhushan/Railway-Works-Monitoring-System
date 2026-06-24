@@ -1,0 +1,147 @@
+-- Active: 1743612004446@@127.0.0.1@3306
+-- Active: 1743612004446@@127.0.0.1@3306
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — RWM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+</head>
+<body data-page="dashboard">
+
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar"></aside>
+
+  <div>
+    <header class="topbar" id="topbar" data-title="Dashboard" data-subtitle="Real-time view of Finance proposals under vetting"></header>
+
+    <main class="main">
+
+      <section class="kpi-grid" id="kpiGrid">
+        <!-- populated by JS -->
+      </section>
+
+      <section class="charts-grid">
+        <div class="card">
+          <div class="card__header">
+            <h3>Pending proposals by level</h3>
+            <span class="hint">current snapshot</span>
+          </div>
+          <div class="card__body chart-box"><canvas id="pendingChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card__header">
+            <h3>Avg. time spent per level</h3>
+            <span class="hint">last 30 days</span>
+          </div>
+          <div class="card__body chart-box"><canvas id="timeChart"></canvas></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card__header">
+          <h3>Longest-pending proposals</h3>
+          <span class="hint"><a href="proposals.html">View all proposals →</a></span>
+        </div>
+        <div class="card__body" id="agingList">
+          <!-- populated by JS -->
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<script src="assets/mock-data.js"></script>
+<script src="assets/app.js"></script>
+<script>
+async function init() {
+  const kpis = await api.getKpis();
+  const pendingByLevel = await api.getPendingByLevel();
+  const timeAnalysis = await api.getTimeAnalysis();
+  const proposals = await api.getProposals();
+
+  renderKpis(kpis);
+  renderPendingChart(pendingByLevel);
+  renderTimeChart(timeAnalysis);
+  renderAgingList(proposals);
+}
+
+function renderKpis(k) {
+  const cards = [
+    { label: "Total pending", value: k.total_pending, cls: "gold" },
+    { label: "Avg. days at current level", value: k.avg_days_current_level.toFixed(1), cls: "" },
+    { label: "Returned this month", value: k.returned_this_month, cls: "red" },
+    { label: "Resubmission rate", value: Math.round(k.resubmission_rate * 100) + "%", cls: "green" }
+  ];
+  document.getElementById("kpiGrid").innerHTML = cards.map(c => `
+    <div class="kpi-card ${c.cls}">
+      <div class="label">${c.label}</div>
+      <div class="value">${c.value}</div>
+    </div>`).join("");
+}
+
+function renderPendingChart(data) {
+  new Chart(document.getElementById("pendingChart"), {
+    type: "bar",
+    data: {
+      labels: data.map(d => d.level),
+      datasets: [{ data: data.map(d => d.count), backgroundColor: "#16365C", borderRadius: 4, maxBarThickness: 36 }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+    }
+  });
+}
+
+function renderTimeChart(data) {
+  new Chart(document.getElementById("timeChart"), {
+    type: "bar",
+    data: {
+      labels: data.map(d => d.level),
+      datasets: [{
+        data: data.map(d => +(d.avg_hours / 24).toFixed(1)),
+        backgroundColor: "#B8842A", borderRadius: 4, maxBarThickness: 36
+      }]
+    },
+    options: {
+      indexAxis: "y",
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ctx.parsed.x + " days avg." } } },
+      scales: { x: { beginAtZero: true, title: { display: true, text: "days" } } }
+    }
+  });
+}
+
+function renderAgingList(proposals) {
+  const pending = proposals
+    .filter(p => p.current_status === "pending" || p.current_status === "returned")
+    .slice(0, 3);
+
+  if (!pending.length) {
+    document.getElementById("agingList").innerHTML = `<div class="empty-state"><div class="glyph">&#10003;</div>Nothing pending right now.</div>`;
+    return;
+  }
+
+  document.getElementById("agingList").innerHTML = pending.map(p => `
+    <div style="margin-bottom:22px">
+      <div class="flex-between" style="margin-bottom:6px">
+        <div>
+          <strong>${p.proposal_no}</strong> &nbsp; ${p.title}
+        </div>
+        ${statusBadge(p.current_status)}
+      </div>
+      ${renderLedgerTrail(p)}
+    </div>
+  `).join("");
+}
+
+init();
+</script>
+</body>
+</html>
